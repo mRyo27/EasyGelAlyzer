@@ -1701,11 +1701,12 @@ class AnnotationMixin:
         bottom_bg = float(profile[-edge_n:].mean())
         background = np.linspace(top_bg, bottom_bg, len(profile))
 
-        bg_mean = (top_bg + bottom_bg) / 2.0
-        if bg_mean < 127.0:
-            signal = np.maximum(profile - background, 0.0)
+        positive_signal = np.maximum(profile - background, 0.0)
+        negative_signal = np.maximum(background - profile, 0.0)
+        if float(positive_signal.sum()) >= float(negative_signal.sum()):
+            signal = positive_signal
         else:
-            signal = np.maximum(background - profile, 0.0)
+            signal = negative_signal
 
         window_size = 5
         if len(signal) < window_size:

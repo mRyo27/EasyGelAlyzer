@@ -262,15 +262,15 @@ class DensitometryMixin:
         top_bg = float(profile[:edge_n].mean())
         bottom_bg = float(profile[-edge_n:].mean())
         background = np.linspace(top_bg, bottom_bg, len(profile))
-        
-        # 背景が明るいか暗いかを自動判定して背景補正の向きを決める
-        bg_mean = (top_bg + bottom_bg) / 2.0
-        if bg_mean < 127.0:
-            # 暗い背景に明るいバンド（例: 蛍光ゲル画像など、反転していないもの）
-            corrected = np.maximum(profile - background, 0.0)
+
+        # 画像の極性を固定値で決め打ちせず、どちら向きの差分が
+        # 実際に信号をより強く残すかで補正方向を選ぶ。
+        positive_signal = np.maximum(profile - background, 0.0)
+        negative_signal = np.maximum(background - profile, 0.0)
+        if float(positive_signal.sum()) >= float(negative_signal.sum()):
+            corrected = positive_signal
         else:
-            # 明るい背景に暗いバンド（例: CBB染色や銀染色など）
-            corrected = np.maximum(background - profile, 0.0)
+            corrected = negative_signal
 
         integrated = float(corrected.sum() * crop.shape[1])
         return {
