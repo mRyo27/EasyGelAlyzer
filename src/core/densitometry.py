@@ -585,6 +585,14 @@ class DensitometryMixin:
         ttk.Checkbutton(left, text=T("dens_show_lines"), variable=show_lines_var,
                         command=lambda: redraw()).pack(anchor=tk.W, pady=6)
 
+        profile_mode_var = tk.StringVar(value='raw')
+        mode_frame = ttk.LabelFrame(left, text=T('lane_profile_mode_title'))
+        mode_frame.pack(fill=tk.X, pady=(0, 6))
+        ttk.Radiobutton(mode_frame, text=T('lane_profile_mode_raw'), value='raw', variable=profile_mode_var,
+                command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(2, 0))
+        ttk.Radiobutton(mode_frame, text=T('lane_profile_mode_corrected'), value='corrected', variable=profile_mode_var,
+                command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(0, 2))
+
         # ---- ROI チェックボックス ----
         vars_by_id = {}
         for roi in self.densitometry_rois:
@@ -696,11 +704,12 @@ class DensitometryMixin:
             best_curve = None
             best_distance = None
             best_value = None
+            current_mode = profile_mode_var.get()
             for curve in profile_curve_data:
                 x_vals = curve['x']
                 if event.xdata < x_vals[0] or event.xdata > x_vals[-1]:
                     continue
-                y_vals = curve['y']
+                y_vals = curve[current_mode]
                 y_value = float(np.interp(event.xdata, x_vals, y_vals))
                 x_pix, y_pix = ax.transData.transform((event.xdata, y_value))
                 distance = ((event.x - x_pix) ** 2 + (event.y - y_pix) ** 2) ** 0.5
@@ -730,12 +739,14 @@ class DensitometryMixin:
                 self._profile_lines = {}
                 self._profile_texts = {}
                 profile_curve_data.clear()
+
+            current_mode = profile_mode_var.get()
             
             ax.clear()
             for roi in selected_rois():
                 corrected = self._calculate_densitometry_profile(roi)
                 if corrected:
-                    y_vals = corrected['profile']
+                    y_vals = corrected['profile'] if current_mode == 'raw' else corrected['corrected']
                     x_vals = self._normalized_profile_x(len(y_vals))
                     roi_color = self._get_densitometry_color(roi)
                     # プロファイル線をROIの色と統一
@@ -745,12 +756,13 @@ class DensitometryMixin:
                         profile_curve_data.append({
                             'line': line,
                             'x': x_vals,
-                            'y': y_vals,
+                            'raw': corrected['profile'],
+                            'corrected': corrected['corrected'],
                             'label': profile_label,
                         })
             ax.set_title(T("lane_profile_title"), y=1.15)
             ax.set_xlabel(T("lane_profile_x"))
-            ax.set_ylabel(T("lane_profile_y"))
+            ax.set_ylabel(T('lane_profile_y_raw') if current_mode == 'raw' else T('lane_profile_y_corrected'))
             ax.grid(True, linestyle=":", alpha=0.5)
 
             # マーカー・試料ラインの描画（トグルがON、かつエクスポート中でない場合のみ）

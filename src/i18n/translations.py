@@ -2642,6 +2642,46 @@ TRANSLATIONS = {
 
     },
 
+    "lane_profile_y_raw": {
+
+        "en": "Raw brightness",
+
+        "ja": "生輝度"
+
+    },
+
+    "lane_profile_y_corrected": {
+
+        "en": "Background-corrected brightness",
+
+        "ja": "背景補正後輝度"
+
+    },
+
+    "lane_profile_mode_title": {
+
+        "en": "Display Mode",
+
+        "ja": "表示モード"
+
+    },
+
+    "lane_profile_mode_raw": {
+
+        "en": "Raw brightness",
+
+        "ja": "生輝度"
+
+    },
+
+    "lane_profile_mode_corrected": {
+
+        "en": "Background-corrected brightness",
+
+        "ja": "背景補正後輝度"
+
+    },
+
     "lane_profile_hover": {
 
         "en": "{name}  Rf={rf:.3f}  Intensity={value:.2f}",
