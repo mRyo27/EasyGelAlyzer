@@ -571,6 +571,8 @@ class DensitometryMixin:
             setattr(self, '_lane_profile_canvas', None),
             setattr(self, '_profile_lines', {}),
             setattr(self, '_profile_texts', {}),
+            setattr(self, '_profile_curve_data', []),
+            setattr(self, '_profile_hover_annotation', None),
             win.destroy()
         ))
 
@@ -604,6 +606,7 @@ class DensitometryMixin:
 
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
         from matplotlib.figure import Figure
+        import numpy as np
 
         configure_matplotlib_japanese_font()
         # 黄金比 横1.618:縦1 (横長)
@@ -670,6 +673,55 @@ class DensitometryMixin:
 
         x_scrollbar.config(command=on_scrollbar_scroll)
 
+        profile_curve_data = []
+
+        def hide_profile_hover(draw_idle=True):
+            hover_annotation = getattr(self, '_profile_hover_annotation', None)
+            if hover_annotation is not None and hover_annotation.get_visible():
+                hover_annotation.set_visible(False)
+                if draw_idle:
+                    canvas.draw_idle()
+
+        def update_profile_hover(event):
+            hover_annotation = getattr(self, '_profile_hover_annotation', None)
+            if hover_annotation is None:
+                return
+            if event.inaxes != ax or event.xdata is None or event.ydata is None:
+                hide_profile_hover()
+                return
+            if pan_state['active'] or drag_state['item_id'] is not None or area_state.get('cid') is not None:
+                hide_profile_hover()
+                return
+
+            best_curve = None
+            best_distance = None
+            best_value = None
+            for curve in profile_curve_data:
+                x_vals = curve['x']
+                if event.xdata < x_vals[0] or event.xdata > x_vals[-1]:
+                    continue
+                y_vals = curve['y']
+                y_value = float(np.interp(event.xdata, x_vals, y_vals))
+                x_pix, y_pix = ax.transData.transform((event.xdata, y_value))
+                distance = ((event.x - x_pix) ** 2 + (event.y - y_pix) ** 2) ** 0.5
+                if best_distance is None or distance < best_distance:
+                    best_distance = distance
+                    best_curve = curve
+                    best_value = y_value
+
+            if best_curve is None or best_distance is None or best_distance > 14:
+                hide_profile_hover()
+                return
+
+            hover_annotation.xy = (event.xdata, best_value)
+            hover_annotation.set_text(T('lane_profile_hover').format(
+                name=best_curve['label'],
+                rf=event.xdata,
+                value=best_value,
+            ))
+            hover_annotation.set_visible(True)
+            canvas.draw_idle()
+
         def redraw(exporting=False):
             # 現在のズーム範囲を退避
             cur_xmin, cur_xmax = ax.get_xlim()
@@ -677,6 +729,7 @@ class DensitometryMixin:
             if not exporting:
                 self._profile_lines = {}
                 self._profile_texts = {}
+                profile_curve_data.clear()
             
             ax.clear()
             for roi in selected_rois():
@@ -686,7 +739,15 @@ class DensitometryMixin:
                     x_vals = self._normalized_profile_x(len(y_vals))
                     roi_color = self._get_densitometry_color(roi)
                     # プロファイル線をROIの色と統一
-                    ax.plot(x_vals, y_vals, label=self._translated_roi_name(roi.get('name', T("dens_lane_prefix"))), color=roi_color)
+                    profile_label = self._translated_roi_name(roi.get('name', T("dens_lane_prefix")))
+                    line, = ax.plot(x_vals, y_vals, label=profile_label, color=roi_color)
+                    if not exporting:
+                        profile_curve_data.append({
+                            'line': line,
+                            'x': x_vals,
+                            'y': y_vals,
+                            'label': profile_label,
+                        })
             ax.set_title(T("lane_profile_title"), y=1.15)
             ax.set_xlabel(T("lane_profile_x"))
             ax.set_ylabel(T("lane_profile_y"))
@@ -772,6 +833,27 @@ class DensitometryMixin:
             if selected_rois():
                 ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)
             fig.subplots_adjust(right=0.74, top=0.82, bottom=0.12)
+
+            if not exporting:
+                hover_annotation = ax.annotate(
+                    "",
+                    xy=(0.0, 0.0),
+                    xytext=(12, 12),
+                    textcoords='offset points',
+                    ha='left',
+                    va='bottom',
+                    fontsize=8,
+                    color='#222222',
+                    bbox=dict(facecolor='white', edgecolor='#888888', alpha=0.92, boxstyle='round,pad=0.25'),
+                    arrowprops=dict(arrowstyle='->', color='#666666', lw=0.8),
+                    zorder=10,
+                )
+                hover_annotation.set_visible(False)
+                self._profile_hover_annotation = hover_annotation
+                self._profile_curve_data = profile_curve_data
+            else:
+                self._profile_hover_annotation = None
+                self._profile_curve_data = []
             
             # xlimを復元または初期化
             if hasattr(ax, '_xlim_initialized') and not exporting:
@@ -920,6 +1002,11 @@ class DensitometryMixin:
                 canvas.draw()
                 return
 
+            if drag_state['item_id'] is None:
+                update_profile_hover(event)
+            else:
+                hide_profile_hover(draw_idle=False)
+
             # 左ドラッグでの縦線移動処理
             if drag_state['item_id'] is None or event.inaxes != ax:
                 return
@@ -965,6 +1052,7 @@ class DensitometryMixin:
                 drag_state['item_id'] = None
                 drag_state['item_type'] = None
                 drag_state['dragged'] = False
+                hide_profile_hover(draw_idle=False)
 
         def on_scroll(event):
             if event.inaxes != ax:
@@ -998,10 +1086,21 @@ class DensitometryMixin:
             update_scrollbar()
             canvas.draw()
 
+        def on_leave(event):
+            hide_profile_hover(draw_idle=False)
+
         def on_draw(event):
             if not getattr(self, '_profile_texts', None):
                 return
             cur_xmin, cur_xmax = ax.get_xlim()
+            hover_annotation = getattr(self, '_profile_hover_annotation', None)
+            if hover_annotation is not None:
+                try:
+                    hover_x = hover_annotation.xy[0]
+                    if not (cur_xmin <= hover_x <= cur_xmax):
+                        hover_annotation.set_visible(False)
+                except Exception:
+                    pass
             for item_id, (txt, item_type) in list(self._profile_texts.items()):
                 try:
                     pos = txt.get_position()
@@ -1047,6 +1146,7 @@ class DensitometryMixin:
         fig.canvas.mpl_connect('motion_notify_event', on_motion)
         fig.canvas.mpl_connect('button_release_event', on_release)
         fig.canvas.mpl_connect('scroll_event', on_scroll)
+        fig.canvas.mpl_connect('figure_leave_event', on_leave)
         fig.canvas.mpl_connect('draw_event', on_draw)
 
         # Shiftキーダブルプレスでズーム・位置リセットをウィンドウにバインド
