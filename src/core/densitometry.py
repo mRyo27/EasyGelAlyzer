@@ -735,7 +735,7 @@ class DensitometryMixin:
             for roi in selected_rois():
                 corrected = self._calculate_densitometry_profile(roi)
                 if corrected:
-                    y_vals = corrected['corrected']
+                    y_vals = corrected['profile']
                     x_vals = self._normalized_profile_x(len(y_vals))
                     roi_color = self._get_densitometry_color(roi)
                     # プロファイル線をROIの色と統一

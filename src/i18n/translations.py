@@ -2636,9 +2636,9 @@ TRANSLATIONS = {
 
     "lane_profile_y": {
 
-        "en": "Background-corrected density",
+        "en": "Raw brightness",
 
-        "ja": "背景補正後輝度"
+        "ja": "生輝度"
 
     },
 
