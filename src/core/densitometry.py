@@ -563,7 +563,7 @@ class DensitometryMixin:
         win = tk.Toplevel(self.root)
         self._lane_profile_window = win
         win.title(T("lane_profile_title"))
-        self._center_dialog(win, 1000, 560)
+        self._center_dialog(win, 1000, 680)
         win.transient(self.root)
         win.protocol("WM_DELETE_WINDOW", lambda: (
             setattr(self, '_lane_profile_window', None),
@@ -710,6 +710,7 @@ class DensitometryMixin:
             'selected_id': None,
             'drag_measurement_id': None,
             'drag_handle': None,
+            'next_id': 1,
         }
 
         def area_measurement_by_id(measurement_id):

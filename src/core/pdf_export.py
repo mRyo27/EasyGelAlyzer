@@ -55,6 +55,22 @@ class PDFExportMixin:
         include_extra_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(win, text=T('pdf_include_profiles'),
                         variable=include_extra_var).pack(anchor=tk.W, padx=24, pady=2)
+                        
+        profile_type_var = tk.StringVar(value='corrected')
+        prof_frame = ttk.Frame(win)
+        prof_frame.pack(anchor=tk.W, padx=40, pady=2)
+        rb_corr = ttk.Radiobutton(prof_frame, text=T('lane_profile_y_corrected'), variable=profile_type_var, value='corrected')
+        rb_corr.pack(anchor=tk.W, pady=1)
+        rb_raw = ttk.Radiobutton(prof_frame, text=T('lane_profile_y_raw'), variable=profile_type_var, value='raw')
+        rb_raw.pack(anchor=tk.W, pady=1)
+        
+        def on_include_extra_change(*args):
+            state = tk.NORMAL if include_extra_var.get() else tk.DISABLED
+            rb_raw.config(state=state)
+            rb_corr.config(state=state)
+            
+        include_extra_var.trace_add('write', on_include_extra_change)
+        on_include_extra_change()
 
         result = [None]
 
@@ -64,6 +80,7 @@ class PDFExportMixin:
                 'no_margin': no_margin_var.get(),
                 'include_memo': include_memo_var.get(),
                 'include_extra': include_extra_var.get(),
+                'profile_type': profile_type_var.get(),
             }
             win.destroy()
 
@@ -135,7 +152,7 @@ class PDFExportMixin:
                 dens_left = (1.0 - dens_w) / 2
                 dens_bottom = max(0.12, (1.0 - dens_h) / 2)
                 ax = fig.add_axes([dens_left, dens_bottom, dens_w, dens_h])
-                self._draw_pdf_densitometry_profiles(ax)
+                self._draw_pdf_densitometry_profiles(ax, options)
                 pdf.savefig(fig)
                 lane_img = self._render_lane_comparison_image(show_guides=True)
                 if lane_img is not None:
@@ -371,9 +388,14 @@ class PDFExportMixin:
             y = ty(self.start_line_y + lbl.get('drag_offset_y', -30))
             lbl_color = color(MARKER_LABEL_COLOR if lbl.get('type') == 'marker'
                               else self._get_label_color(lbl.get('name', '')))
+                              
+            lbl_fs = int(lbl.get('font_size', self.lane_label_font_size))
+            lbl_font_size_px = max(12, int(img_h * 0.002 * lbl_fs))
+            lbl_font = get_japanese_font(lbl_font_size_px)
+            
             for i, line in enumerate(self._lane_label_display_text(lbl).splitlines()):
-                tw = draw.textlength(line, font=font)
-                draw.text((int(x - tw / 2), int(y + i * (font_size + 3))), line, fill=lbl_color, font=font)
+                tw = draw.textlength(line, font=lbl_font)
+                draw.text((int(x - tw / 2), int(y + i * (lbl_font_size_px + 3))), line, fill=lbl_color, font=lbl_font)
 
     def _draw_pdf_resolved_side_labels(self, draw, items, image_left, image_right, font_size):
         min_gap = max(font_size + 6, 18)
@@ -444,17 +466,20 @@ class PDFExportMixin:
         ax.grid(True, linestyle=":", alpha=0.6)
         ax.legend()
 
-    def _draw_pdf_densitometry_profiles(self, ax):
+    def _draw_pdf_densitometry_profiles(self, ax, options=None):
+        profile_type = options.get('profile_type', 'corrected') if options else 'corrected'
         for roi in getattr(self, 'densitometry_rois', []):
             result = self._calculate_densitometry_profile(roi)
             if result:
-                y_vals = result['corrected']
-                x_vals = self._normalized_profile_x(len(y_vals))
-                roi_color = self._get_densitometry_color(roi) if hasattr(self, '_get_densitometry_color') else None
-                ax.plot(x_vals, y_vals, label=roi.get('name', T("dens_lane_prefix")), color=roi_color)
+                y_vals = result.get('profile', []) if profile_type == 'raw' else result.get('corrected', [])
+                xs = self._normalized_profile_x(len(y_vals)) if hasattr(self, '_normalized_profile_x') else [
+                    j / max(len(y_vals) - 1, 1) for j in range(len(y_vals))]
+                roi_name = get_translated_roi_name(roi.get('name', ''))
+                roi_color = self._get_densitometry_color(roi)
+                ax.plot(xs, y_vals, label=roi_name, color=roi_color)
         ax.set_title(T("lane_profile_title"))
         ax.set_xlabel(T("lane_profile_x"))
-        ax.set_ylabel(T("lane_profile_y"))
+        ax.set_ylabel(T("lane_profile_y_raw") if profile_type == 'raw' else T("lane_profile_y_corrected"))
         ax.set_xlim(0.0, 1.0)
         ax.grid(True, linestyle=":", alpha=0.5)
         ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)

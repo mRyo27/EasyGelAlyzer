@@ -81,49 +81,50 @@ class ExcelExportMixin:
                     result = self._calculate_densitometry_profile(roi)
                     if not result:
                         continue
+                    raw = result.get('profile', [])
                     corrected = result.get('corrected', [])
                     max_len = max(max_len, len(corrected))
-                    col_x = profile_start_col + idx * 2
-                    col_y = col_x + 1
+                    col_x = profile_start_col + idx * 3
+                    col_y_raw = col_x + 1
+                    col_y_corr = col_x + 2
                     roi_name = get_translated_roi_name(roi.get('name', ''))
                     ws_den.cell(row=1, column=col_x, value=f"{roi_name} X")
-                    ws_den.cell(row=1, column=col_y, value=f"{roi_name} Density")
+                    ws_den.cell(row=1, column=col_y_raw, value=f"{roi_name} Raw Density")
+                    ws_den.cell(row=1, column=col_y_corr, value=f"{roi_name} Corrected Density")
                     xs = self._normalized_profile_x(len(corrected)) if hasattr(self, '_normalized_profile_x') else [
                         j / max(len(corrected) - 1, 1) for j in range(len(corrected))]
-                    for row_idx, (xv, yv) in enumerate(zip(xs, corrected), start=2):
+                    for row_idx, (xv, rv, cv) in enumerate(zip(xs, raw, corrected), start=2):
                         ws_den.cell(row=row_idx, column=col_x, value=float(xv))
-                        ws_den.cell(row=row_idx, column=col_y, value=float(yv))
+                        ws_den.cell(row=row_idx, column=col_y_raw, value=float(rv))
+                        ws_den.cell(row=row_idx, column=col_y_corr, value=float(cv))
                 if max_len:
-                    dens_chart = ScatterChart()
-                    dens_chart.title = T("lane_profile_title")
-                    dens_chart.title.overlay = False
-                    
-                    # 凡例を重ねて表示
-                    dens_chart.legend.position = 'tr'
-                    dens_chart.legend.overlay = True
-                    
-                    # プロットエリアを左下から右上に少し小さく配置（余白を確保して被りを防止）
-                    dens_chart.layout = Layout(
-                        manualLayout=ManualLayout(
-                            xMode="edge",
-                            yMode="edge",
-                            x=0.05,
-                            y=0.05,
-                            w=0.90,
-                            h=0.89,
-                        )
-                    )
-                    
-                    # グラフの枠線を非表示にする
-                    dens_chart.graphical_properties = GraphicalProperties(ln=LineProperties(noFill=True))
+                    # Raw chart
+                    dens_chart_raw = ScatterChart()
+                    dens_chart_raw.title = f"{T('lane_profile_title')} (Raw)"
+                    dens_chart_raw.title.overlay = False
+                    dens_chart_raw.legend.position = 'tr'
+                    dens_chart_raw.legend.overlay = True
+                    dens_chart_raw.layout = Layout(manualLayout=ManualLayout(xMode="edge", yMode="edge", x=0.05, y=0.05, w=0.90, h=0.89))
+                    dens_chart_raw.graphical_properties = GraphicalProperties(ln=LineProperties(noFill=True))
+                    dens_chart_raw.x_axis.title = T("lane_profile_x")
+                    dens_chart_raw.y_axis.title = T("lane_profile_y_raw")
+                    dens_chart_raw.x_axis.scaling.min = 0.0
+                    dens_chart_raw.x_axis.scaling.max = 1.0
 
-                    dens_chart.x_axis.title = T("lane_profile_x")
-                    dens_chart.y_axis.title = T("lane_profile_y")
-                    dens_chart.x_axis.scaling.min = 0.0
-                    dens_chart.x_axis.scaling.max = 1.0
+                    # Corrected chart
+                    dens_chart_corr = ScatterChart()
+                    dens_chart_corr.title = f"{T('lane_profile_title')} (Corrected)"
+                    dens_chart_corr.title.overlay = False
+                    dens_chart_corr.legend.position = 'tr'
+                    dens_chart_corr.legend.overlay = True
+                    dens_chart_corr.layout = Layout(manualLayout=ManualLayout(xMode="edge", yMode="edge", x=0.05, y=0.05, w=0.90, h=0.89))
+                    dens_chart_corr.graphical_properties = GraphicalProperties(ln=LineProperties(noFill=True))
+                    dens_chart_corr.x_axis.title = T("lane_profile_x")
+                    dens_chart_corr.y_axis.title = T("lane_profile_y_corrected")
+                    dens_chart_corr.x_axis.scaling.min = 0.0
+                    dens_chart_corr.x_axis.scaling.max = 1.0
 
-                    # 軸の設定（目盛り内向き、目盛り線非表示、縦軸・横軸の追加、軸ラベルはlowに）
-                    for axis in (dens_chart.x_axis, dens_chart.y_axis):
+                    for axis in (dens_chart_raw.x_axis, dens_chart_raw.y_axis, dens_chart_corr.x_axis, dens_chart_corr.y_axis):
                         axis.graphicalProperties = GraphicalProperties(ln=LineProperties(solidFill="000000", w=12700))
                         axis.delete = False
                         axis.tickLblPos = "low"
@@ -132,26 +133,38 @@ class ExcelExportMixin:
                         axis.majorGridlines = None
 
                     for idx, roi in enumerate(self.densitometry_rois):
-                        col_x = profile_start_col + idx * 2
-                        col_y = col_x + 1
-                        if ws_den.cell(row=2, column=col_y).value is None:
+                        col_x = profile_start_col + idx * 3
+                        col_y_raw = col_x + 1
+                        col_y_corr = col_x + 2
+                        if ws_den.cell(row=2, column=col_y_raw).value is None:
                             continue
                         xvalues = Reference(ws_den, min_col=col_x, min_row=2, max_row=max_len + 1)
-                        yvalues = Reference(ws_den, min_col=col_y, min_row=2, max_row=max_len + 1)
+                        yvalues_raw = Reference(ws_den, min_col=col_y_raw, min_row=2, max_row=max_len + 1)
+                        yvalues_corr = Reference(ws_den, min_col=col_y_corr, min_row=2, max_row=max_len + 1)
                         roi_name = get_translated_roi_name(roi.get('name', ''))
-                        series = Series(yvalues, xvalues, title=roi_name)
-                        series.marker.symbol = "none"
                         
-                        # アプリの線の色と同期
+                        series_raw = Series(yvalues_raw, xvalues, title=roi_name)
+                        series_raw.marker.symbol = "none"
+                        series_corr = Series(yvalues_corr, xvalues, title=roi_name)
+                        series_corr.marker.symbol = "none"
+                        
                         roi_color = self._get_densitometry_color(roi)
                         rgb_hex = roi_color.lstrip('#') if roi_color.startswith('#') else roi_color
-                        series.graphicalProperties.line.solidFill = rgb_hex
-                        series.graphicalProperties.line.width = 19050  # 1.5pt
+                        
+                        series_raw.graphicalProperties.line.solidFill = rgb_hex
+                        series_raw.graphicalProperties.line.width = 19050
+                        series_corr.graphicalProperties.line.solidFill = rgb_hex
+                        series_corr.graphicalProperties.line.width = 19050
 
-                        dens_chart.series.append(series)
-                    dens_chart.width = 16.18
-                    dens_chart.height = 10.0
-                    ws_den.add_chart(dens_chart, "J8")
+                        dens_chart_raw.series.append(series_raw)
+                        dens_chart_corr.series.append(series_corr)
+                    
+                    dens_chart_raw.width = 16.18
+                    dens_chart_raw.height = 10.0
+                    dens_chart_corr.width = 16.18
+                    dens_chart_corr.height = 10.0
+                    ws_den.add_chart(dens_chart_raw, "J8")
+                    ws_den.add_chart(dens_chart_corr, "J30")
 
             ws3 = wb.create_sheet(title=T('xl_sheet_graph'))
 
