@@ -585,13 +585,48 @@ class DensitometryMixin:
         ttk.Checkbutton(left, text=T("dens_show_lines"), variable=show_lines_var,
                         command=lambda: redraw()).pack(anchor=tk.W, pady=6)
 
-        profile_mode_var = tk.StringVar(value='raw')
+        profile_mode_var = tk.StringVar(value='corrected')
         mode_frame = ttk.LabelFrame(left, text=T('lane_profile_mode_title'))
         mode_frame.pack(fill=tk.X, pady=(0, 6))
+
+        tooltip_window = {'win': None}
+
+        def hide_tooltip():
+            tip = tooltip_window.get('win')
+            if tip is not None:
+                try:
+                    tip.destroy()
+                except Exception:
+                    pass
+                tooltip_window['win'] = None
+
+        def show_tooltip(widget, title, body):
+            hide_tooltip()
+            tip = tk.Toplevel(widget)
+            tip.overrideredirect(True)
+            tip.attributes('-topmost', True)
+            frame = tk.Frame(tip, bd=1, relief='solid')
+            frame.pack(fill=tk.BOTH, expand=True)
+            ttk.Label(frame, text=title, font=(UI_FONT_FAMILY, 9, 'bold'), justify=tk.LEFT).pack(anchor=tk.W, padx=8, pady=(8, 0))
+            ttk.Label(frame, text=body, justify=tk.LEFT, wraplength=320).pack(anchor=tk.W, padx=8, pady=(4, 8))
+            tip.update_idletasks()
+            x = widget.winfo_rootx() + 18
+            y = widget.winfo_rooty() + widget.winfo_height() + 6
+            tip.geometry(f"+{x}+{y}")
+            tooltip_window['win'] = tip
+
+        mode_help_row = ttk.Frame(mode_frame)
+        mode_help_row.pack(fill=tk.X, padx=4, pady=(2, 0))
+        ttk.Label(mode_help_row, text=T('lane_profile_mode_title')).pack(side=tk.LEFT)
+        help_icon = ttk.Label(mode_help_row, text='?', width=2, anchor=tk.CENTER)
+        help_icon.pack(side=tk.RIGHT)
+        help_icon.bind("<Enter>", lambda e: show_tooltip(help_icon, T('lane_profile_mode_help_title'), T('lane_profile_mode_help_body')))
+        help_icon.bind("<Leave>", lambda e: hide_tooltip())
+
         ttk.Radiobutton(mode_frame, text=T('lane_profile_mode_raw'), value='raw', variable=profile_mode_var,
-                command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(2, 0))
+                        command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(2, 0))
         ttk.Radiobutton(mode_frame, text=T('lane_profile_mode_corrected'), value='corrected', variable=profile_mode_var,
-                command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(0, 2))
+                        command=lambda: redraw()).pack(anchor=tk.W, padx=6, pady=(0, 2))
 
         # ---- ROI チェックボックス ----
         vars_by_id = {}
@@ -604,11 +639,17 @@ class DensitometryMixin:
         # ---- 一括表示/非表示ボタン ----
         bulk_btn_frame = ttk.Frame(left)
         bulk_btn_frame.pack(fill=tk.X, pady=(4, 2))
+
+        def set_all_roi_visibility(visible):
+            for var in vars_by_id.values():
+                var.set(visible)
+            redraw()
+
         ttk.Button(bulk_btn_frame, text=T('area_all_show'),
-                   command=lambda: [v.set(True) for v in vars_by_id.values()] or redraw()
+                   command=lambda: set_all_roi_visibility(True)
                    ).pack(side=tk.LEFT, padx=(0, 2))
         ttk.Button(bulk_btn_frame, text=T('area_all_hide'),
-                   command=lambda: [v.set(False) for v in vars_by_id.values()] or redraw()
+                   command=lambda: set_all_roi_visibility(False)
                    ).pack(side=tk.LEFT)
 
 
@@ -649,13 +690,103 @@ class DensitometryMixin:
         area_tree.configure(yscrollcommand=area_tree_scroll.set)
         area_tree.pack(side=tk.LEFT, fill=tk.X, expand=True)
         area_tree_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        area_tree.tag_configure('area_row', foreground='#222222')
+        area_tree.tag_configure('selected_area_row', foreground='#D0021B')
+        area_tree.bind('<<TreeviewSelect>>', lambda e: (area_select_measurement(area_tree.selection()[0]) if area_tree.selection() else area_select_measurement(None), redraw()))
         # テーブルクリアボタン
         ttk.Button(result_table_frame, text=T('area_result_clear'),
-                   command=lambda: [area_tree.delete(i) for i in area_tree.get_children()]
+                   command=lambda: (area_measurements.clear(), area_select_measurement(None), [area_tree.delete(i) for i in area_tree.get_children()], redraw())
                    ).pack(side=tk.RIGHT, padx=4, pady=2)
 
         def selected_rois():
             return [r for r in self.densitometry_rois if vars_by_id[r['id']].get()]
+
+        area_measurements = []
+        area_state = {
+            'cid': None,
+            'clicks': [],
+            'vlines': [],
+            'shade': None,
+            'selected_id': None,
+            'drag_measurement_id': None,
+            'drag_handle': None,
+        }
+
+        def area_measurement_by_id(measurement_id):
+            for measurement in area_measurements:
+                if measurement['id'] == measurement_id:
+                    return measurement
+            return None
+
+        def area_select_measurement(measurement_id):
+            area_state['selected_id'] = measurement_id
+            for measurement in area_measurements:
+                item_tags = ('selected_area_row',) if measurement['id'] == measurement_id else ('area_row',)
+                if area_tree.exists(measurement['id']):
+                    area_tree.item(measurement['id'], tags=item_tags)
+            measurement = area_measurement_by_id(measurement_id) if measurement_id is not None else None
+            if measurement is not None and measurement.get('sub_area') is not None:
+                area_result_lbl.config(text=T('area_calc_result').format(
+                    area=measurement.get('sub_area', 0.0),
+                    left=float(measurement.get('left', 0.0)),
+                    right=float(measurement.get('right', 0.0)),
+                    width=int(measurement.get('roi_width_px', 0)),
+                    pct=float(measurement.get('pct', 0.0)),
+                ))
+            if getattr(self, '_lane_profile_canvas', None):
+                self._lane_profile_canvas.draw_idle()
+
+        def area_get_profile_y(measurement):
+            profile_data = measurement.get('profile_data') or {}
+            return profile_data['profile'] if profile_mode_var.get() == 'raw' else profile_data['corrected']
+
+        def area_render_measurements():
+            if not area_measurements:
+                return
+            for measurement in area_measurements:
+                profile_data = measurement.get('profile_data')
+                if not profile_data:
+                    continue
+                y_vals = area_get_profile_y(measurement)
+                if not y_vals:
+                    continue
+                xs = self._normalized_profile_x(len(y_vals))
+                left = max(0.0, min(1.0, float(measurement.get('left', 0.0))))
+                right = max(0.0, min(1.0, float(measurement.get('right', 0.0))))
+                if right < left:
+                    left, right = right, left
+                color = '#D0021B' if measurement['id'] == area_state['selected_id'] else '#999999'
+                alpha = 0.22 if measurement['id'] == area_state['selected_id'] else 0.10
+                arr = np.array(y_vals, dtype=float)
+                mask = (xs >= left) & (xs <= right)
+                dx = 1.0 / max(len(xs) - 1, 1)
+                sub_area = float(arr[mask].sum() * dx * float(measurement.get('roi_width_px', 1))) if mask.any() else 0.0
+                total_area = float(arr.sum() * dx * float(measurement.get('roi_width_px', 1))) if arr.size else 0.0
+                pct = (sub_area / total_area * 100.0) if total_area > 0 else 0.0
+                measurement['sub_area'] = sub_area
+                measurement['pct'] = pct
+                measurement['range_str'] = f"Rf {left:.3f} – {right:.3f}"
+                measurement['area_str'] = f"{sub_area:.1f}"
+                measurement['pct_str'] = f"{pct:.1f}%"
+                if measurement['id'] == area_state['selected_id']:
+                    area_result_lbl.config(text=T('area_calc_result').format(
+                        area=sub_area, left=left, right=right,
+                        width=int(measurement.get('roi_width_px', 0)), pct=pct
+                    ))
+                if mask.any():
+                    ax.fill_between(xs[mask], arr[mask], alpha=alpha, color=color, zorder=1)
+                ax.axvline(x=left, color=color, linestyle='--', linewidth=1.6 if measurement['id'] == area_state['selected_id'] else 1.0, alpha=0.95, zorder=6)
+                ax.axvline(x=right, color=color, linestyle='--', linewidth=1.6 if measurement['id'] == area_state['selected_id'] else 1.0, alpha=0.95, zorder=6)
+                ax.plot([left, right], [float(np.interp(left, xs, arr)), float(np.interp(right, xs, arr))],
+                        linestyle='None', marker='o', markersize=6 if measurement['id'] == area_state['selected_id'] else 4,
+                        markerfacecolor=color, markeredgecolor='white', markeredgewidth=0.8, zorder=7)
+                if area_tree.exists(measurement['id']):
+                    area_tree.item(measurement['id'], values=(
+                        measurement.get('roi_name', ''),
+                        measurement['range_str'],
+                        measurement['area_str'],
+                        measurement['pct_str'],
+                    ), tags=('selected_area_row',) if measurement['id'] == area_state['selected_id'] else ('area_row',))
 
         def update_scrollbar():
             cur_xmin, cur_xmax = ax.get_xlim()
@@ -684,11 +815,17 @@ class DensitometryMixin:
         profile_curve_data = []
 
         def hide_profile_hover(draw_idle=True):
+            changed = False
             hover_annotation = getattr(self, '_profile_hover_annotation', None)
             if hover_annotation is not None and hover_annotation.get_visible():
                 hover_annotation.set_visible(False)
-                if draw_idle:
-                    canvas.draw_idle()
+                changed = True
+            hover_marker = getattr(self, '_profile_hover_marker', None)
+            if hover_marker is not None and hover_marker.get_visible():
+                hover_marker.set_visible(False)
+                changed = True
+            if draw_idle and changed:
+                canvas.draw_idle()
 
         def update_profile_hover(event):
             hover_annotation = getattr(self, '_profile_hover_annotation', None)
@@ -729,6 +866,10 @@ class DensitometryMixin:
                 value=best_value,
             ))
             hover_annotation.set_visible(True)
+            hover_marker = getattr(self, '_profile_hover_marker', None)
+            if hover_marker is not None:
+                hover_marker.set_data([event.xdata], [best_value])
+                hover_marker.set_visible(True)
             canvas.draw_idle()
 
         def redraw(exporting=False):
@@ -844,6 +985,8 @@ class DensitometryMixin:
 
             if selected_rois():
                 ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0.0)
+            if not exporting:
+                area_render_measurements()
             fig.subplots_adjust(right=0.74, top=0.82, bottom=0.12)
 
             if not exporting:
@@ -862,9 +1005,15 @@ class DensitometryMixin:
                 )
                 hover_annotation.set_visible(False)
                 self._profile_hover_annotation = hover_annotation
+                hover_marker = ax.plot([], [], linestyle='None', marker='o', markersize=7,
+                                       markerfacecolor='#D0021B', markeredgecolor='white',
+                                       markeredgewidth=1.0, zorder=11)[0]
+                hover_marker.set_visible(False)
+                self._profile_hover_marker = hover_marker
                 self._profile_curve_data = profile_curve_data
             else:
                 self._profile_hover_annotation = None
+                self._profile_hover_marker = None
                 self._profile_curve_data = []
             
             # xlimを復元または初期化
@@ -918,6 +1067,22 @@ class DensitometryMixin:
             # 面積算出モード中は縦線ドラッグを無効化（on_area_click が処理する）
             if area_state.get('cid') is not None:
                 return
+
+            if event.button == 1 and event.xdata is not None and area_state.get('selected_id') is not None:
+                measurement = area_measurement_by_id(area_state['selected_id'])
+                if measurement is not None:
+                    x = float(event.xdata)
+                    hit_tol = 0.015
+                    left = float(measurement.get('left', 0.0))
+                    right = float(measurement.get('right', 0.0))
+                    if abs(x - left) <= hit_tol:
+                        area_state['drag_measurement_id'] = measurement['id']
+                        area_state['drag_handle'] = 'left'
+                        return
+                    if abs(x - right) <= hit_tol:
+                        area_state['drag_measurement_id'] = measurement['id']
+                        area_state['drag_handle'] = 'right'
+                        return
 
             # 左クリック (button == 1) でドラッグ開始
             if event.button == 1:
@@ -1014,6 +1179,23 @@ class DensitometryMixin:
                 canvas.draw()
                 return
 
+            if area_state.get('drag_measurement_id') is not None:
+                if event.inaxes != ax or event.xdata is None:
+                    return
+                measurement = area_measurement_by_id(area_state['drag_measurement_id'])
+                if measurement is None:
+                    return
+                x = max(0.0, min(1.0, float(event.xdata)))
+                if area_state.get('drag_handle') == 'left':
+                    x = min(x, float(measurement.get('right', 1.0)) - 0.001)
+                    measurement['left'] = x
+                elif area_state.get('drag_handle') == 'right':
+                    x = max(x, float(measurement.get('left', 0.0)) + 0.001)
+                    measurement['right'] = x
+                redraw()
+                area_select_measurement(measurement['id'])
+                return
+
             if drag_state['item_id'] is None:
                 update_profile_hover(event)
             else:
@@ -1060,6 +1242,9 @@ class DensitometryMixin:
                 pan_state['active'] = False
                 pan_state['start_x'] = None
                 return
+            if area_state.get('drag_measurement_id') is not None:
+                area_state['drag_measurement_id'] = None
+                area_state['drag_handle'] = None
             if drag_state['item_id'] is not None:
                 drag_state['item_id'] = None
                 drag_state['item_type'] = None
@@ -1220,14 +1405,6 @@ class DensitometryMixin:
                                      justify=tk.LEFT, wraplength=160)
         area_result_lbl.pack(anchor=tk.W, padx=5, pady=2)
 
-        # 面積算出の内部状態（クロージャ変数）
-        area_state = {
-            'cid': None,           # matplotlib イベント接続ID
-            'clicks': [],          # クリックされたRf値のリスト
-            'vlines': [],          # グラフ上の縦線オブジェクト
-            'shade': None,         # 塗りつぶしオブジェクト
-        }
-
         def area_reset():
             """縦線と塗りつぶしをリセットし、内部状態を初期化する"""
             for vl in area_state['vlines']:
@@ -1243,12 +1420,15 @@ class DensitometryMixin:
             area_state['vlines'] = []
             area_state['shade'] = None
             area_state['clicks'] = []
+            area_state['drag_measurement_id'] = None
+            area_state['drag_handle'] = None
             if area_state['cid'] is not None:
                 try:
                     fig.canvas.mpl_disconnect(area_state['cid'])
                 except Exception:
                     pass
                 area_state['cid'] = None
+            area_select_measurement(None)
             area_status_lbl.config(text='')
             area_result_lbl.config(text='')
             canvas.draw_idle()
@@ -1296,7 +1476,6 @@ class DensitometryMixin:
                 n_points = len(corrected)
                 roi_width_px = int(abs(target_roi['roi'][2] - target_roi['roi'][0]))
 
-                import numpy as np
                 arr = np.array(corrected, dtype=float)
                 xs = np.linspace(0.0, 1.0, n_points)
                 mask = (xs >= rf_left) & (xs <= rf_right)
@@ -1322,21 +1501,32 @@ class DensitometryMixin:
                     area=sub_area, left=rf_left, right=rf_right,
                     width=roi_width_px, pct=pct
                 )
-                area_status_lbl.config(text='')
-                area_result_lbl.config(text=result_text)
+                measurement_id = f"area_{area_state['next_id']}"
+                area_state['next_id'] += 1
+                measurement = {
+                    'id': measurement_id,
+                    'roi_id': target_roi.get('id'),
+                    'roi_name': sel_name,
+                    'left': rf_left,
+                    'right': rf_right,
+                    'profile_data': profile_data,
+                    'roi_width_px': roi_width_px,
+                }
+                area_measurements.append(measurement)
 
-                # 結果テーブルに行を追加
-                range_str = f"Rf {rf_left:.3f} – {rf_right:.3f}"
-                area_tree.insert('', 'end', values=(
+                area_reset()
+                area_result_lbl.config(text=result_text)
+                area_status_lbl.config(text='')
+                area_tree.insert('', 'end', iid=measurement_id, values=(
                     sel_name,
-                    range_str,
+                    f"Rf {rf_left:.3f} – {rf_right:.3f}",
                     f"{sub_area:.1f}",
                     f"{pct:.1f}%"
-                ))
-                # 最新行にスクロール
-                children = area_tree.get_children()
-                if children:
-                    area_tree.see(children[-1])
+                ), tags=('selected_area_row',))
+                area_tree.selection_set(measurement_id)
+                area_tree.focus(measurement_id)
+                area_select_measurement(measurement_id)
+                redraw()
 
         def start_area_calc():
             """算出開始ボタン: ROI表示を選択に合わせ切替後、1点目クリック待ちにする"""
@@ -1362,6 +1552,9 @@ class DensitometryMixin:
                    command=start_area_calc).pack(side=tk.LEFT, padx=(0, 4))
         ttk.Button(btn_frame_area, text=T('area_calc_reset'),
                    command=area_reset).pack(side=tk.LEFT)
+
+        ttk.Label(area_frame, text=T('area_edit_hint'), foreground='#666', wraplength=170,
+              justify=tk.LEFT).pack(anchor=tk.W, padx=5, pady=(2, 0))
 
         # ---- エクスポートボタン ----
         ttk.Button(left, text=T("export_png"), command=lambda: export_plot("png")).pack(fill=tk.X, pady=(12, 2))

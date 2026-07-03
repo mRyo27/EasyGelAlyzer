@@ -2682,6 +2682,22 @@ TRANSLATIONS = {
 
     },
 
+    "lane_profile_mode_help_title": {
+
+        "en": "Raw vs corrected brightness",
+
+        "ja": "生輝度と背景補正後輝度"
+
+    },
+
+    "lane_profile_mode_help_body": {
+
+        "en": "Raw brightness shows the original pixel intensity. Background-corrected brightness subtracts the estimated background and is better for comparing band strength or quantifying signal when the gel has uneven background.",
+
+        "ja": "生輝度は画像そのものの明るさです。背景補正後輝度は推定した背景を差し引いた値で、ゲルのムラがある場合やバンド強度を比較・定量したい場合に適しています。"
+
+    },
+
     "lane_profile_hover": {
 
         "en": "{name}  Rf={rf:.3f}  Intensity={value:.2f}",
@@ -2854,6 +2870,10 @@ TRANSLATIONS = {
     "area_result_clear": {
         "en": "Clear Results",
         "ja": "結果をクリア"
+    },
+    "area_edit_hint": {
+        "en": "Select a result row, then drag the left/right handles on the graph to adjust the range.",
+        "ja": "結果行を選択し、グラフ上の左右のハンドルをドラッグして範囲を調整できます。"
     },
     "area_col_roi": {
         "en": "Lane/ROI",
