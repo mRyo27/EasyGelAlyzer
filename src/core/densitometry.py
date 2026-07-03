@@ -751,7 +751,7 @@ class DensitometryMixin:
                 y_vals = area_get_profile_y(measurement)
                 if not y_vals:
                     continue
-                xs = self._normalized_profile_x(len(y_vals))
+                xs = np.array(self._normalized_profile_x(len(y_vals)), dtype=float)
                 left = max(0.0, min(1.0, float(measurement.get('left', 0.0))))
                 right = max(0.0, min(1.0, float(measurement.get('right', 0.0))))
                 if right < left:

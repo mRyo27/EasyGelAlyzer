@@ -390,7 +390,7 @@ class PDFExportMixin:
                               else self._get_label_color(lbl.get('name', '')))
                               
             lbl_fs = int(lbl.get('font_size', self.lane_label_font_size))
-            lbl_font_size_px = max(12, int(img_h * 0.002 * lbl_fs))
+            lbl_font_size_px = max(6, int(font_size * (lbl_fs / 12.0)))
             lbl_font = get_japanese_font(lbl_font_size_px)
             
             for i, line in enumerate(self._lane_label_display_text(lbl).splitlines()):
