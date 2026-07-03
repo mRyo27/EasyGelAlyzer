@@ -691,8 +691,40 @@ class DensitometryMixin:
         area_tree.pack(side=tk.LEFT, fill=tk.X, expand=True)
         area_tree_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         area_tree.tag_configure('area_row', foreground='#222222')
-        area_tree.tag_configure('selected_area_row', foreground='#D0021B')
-        area_tree.bind('<<TreeviewSelect>>', lambda e: (area_select_measurement(area_tree.selection()[0]) if area_tree.selection() else area_select_measurement(None), redraw()))
+        area_tree.tag_configure('selected_area_row', foreground='#D0021B', background='#FFF0F0')
+
+        def on_area_tree_click(event):
+            """クリック行を取得してトグル選択（Ctrl非押下時は単独選択、Ctrl押下時は追加/除去）"""
+            item = area_tree.identify_row(event.y)
+            if not item:
+                return 'break'
+            ctrl = bool(event.state & 0x4)  # Ctrl
+            cur_sel = list(area_tree.selection())
+            if item in cur_sel:
+                # 再クリックで選択解除
+                new_sel = [i for i in cur_sel if i != item] if ctrl else []
+            else:
+                new_sel = cur_sel + [item] if ctrl else [item]
+            area_tree.selection_set(new_sel)
+            area_state['selected_ids'] = set(new_sel)
+            area_state['selected_id'] = new_sel[0] if new_sel else None
+            # 結果ラベルを最後の選択アイテムの値に更新
+            if area_state['selected_id']:
+                m = area_measurement_by_id(area_state['selected_id'])
+                if m and m.get('sub_area') is not None:
+                    area_result_lbl.config(text=T('area_calc_result').format(
+                        area=m.get('sub_area', 0.0),
+                        left=float(m.get('left', 0.0)),
+                        right=float(m.get('right', 0.0)),
+                        width=int(m.get('roi_width_px', 0)),
+                        pct=float(m.get('pct', 0.0)),
+                    ))
+            else:
+                area_result_lbl.config(text='')
+            redraw()
+            return 'break'
+
+        area_tree.bind('<ButtonRelease-1>', on_area_tree_click)
         # テーブルクリアボタン
         ttk.Button(result_table_frame, text=T('area_result_clear'),
                    command=lambda: (area_measurements.clear(), area_select_measurement(None), [area_tree.delete(i) for i in area_tree.get_children()], redraw())
@@ -708,6 +740,7 @@ class DensitometryMixin:
             'vlines': [],
             'shade': None,
             'selected_id': None,
+            'selected_ids': set(),
             'drag_measurement_id': None,
             'drag_handle': None,
             'next_id': 1,
@@ -721,8 +754,13 @@ class DensitometryMixin:
 
         def area_select_measurement(measurement_id):
             area_state['selected_id'] = measurement_id
+            if measurement_id is not None:
+                area_state['selected_ids'] = {measurement_id}
+            else:
+                area_state['selected_ids'] = set()
             for measurement in area_measurements:
-                item_tags = ('selected_area_row',) if measurement['id'] == measurement_id else ('area_row',)
+                is_sel = measurement['id'] in area_state['selected_ids']
+                item_tags = ('selected_area_row',) if is_sel else ('area_row',)
                 if area_tree.exists(measurement['id']):
                     area_tree.item(measurement['id'], tags=item_tags)
             measurement = area_measurement_by_id(measurement_id) if measurement_id is not None else None
@@ -734,6 +772,8 @@ class DensitometryMixin:
                     width=int(measurement.get('roi_width_px', 0)),
                     pct=float(measurement.get('pct', 0.0)),
                 ))
+            elif measurement_id is None:
+                area_result_lbl.config(text='')
             if getattr(self, '_lane_profile_canvas', None):
                 self._lane_profile_canvas.draw_idle()
 
@@ -744,7 +784,12 @@ class DensitometryMixin:
         def area_render_measurements():
             if not area_measurements:
                 return
+            selected_ids = area_state.get('selected_ids', set())
+            if not selected_ids:
+                return
             for measurement in area_measurements:
+                if measurement['id'] not in selected_ids:
+                    continue
                 profile_data = measurement.get('profile_data')
                 if not profile_data:
                     continue
@@ -756,8 +801,9 @@ class DensitometryMixin:
                 right = max(0.0, min(1.0, float(measurement.get('right', 0.0))))
                 if right < left:
                     left, right = right, left
-                color = '#D0021B' if measurement['id'] == area_state['selected_id'] else '#999999'
-                alpha = 0.22 if measurement['id'] == area_state['selected_id'] else 0.10
+                is_primary = (measurement['id'] == area_state['selected_id'])
+                color = '#D0021B' if is_primary else '#FF8080'
+                alpha = 0.22
                 arr = np.array(y_vals, dtype=float)
                 mask = (xs >= left) & (xs <= right)
                 dx = 1.0 / max(len(xs) - 1, 1)
@@ -769,17 +815,17 @@ class DensitometryMixin:
                 measurement['range_str'] = f"Rf {left:.3f} – {right:.3f}"
                 measurement['area_str'] = f"{sub_area:.1f}"
                 measurement['pct_str'] = f"{pct:.1f}%"
-                if measurement['id'] == area_state['selected_id']:
+                if is_primary:
                     area_result_lbl.config(text=T('area_calc_result').format(
                         area=sub_area, left=left, right=right,
                         width=int(measurement.get('roi_width_px', 0)), pct=pct
                     ))
                 if mask.any():
                     ax.fill_between(xs[mask], arr[mask], alpha=alpha, color=color, zorder=1)
-                ax.axvline(x=left, color=color, linestyle='--', linewidth=1.6 if measurement['id'] == area_state['selected_id'] else 1.0, alpha=0.95, zorder=6)
-                ax.axvline(x=right, color=color, linestyle='--', linewidth=1.6 if measurement['id'] == area_state['selected_id'] else 1.0, alpha=0.95, zorder=6)
+                ax.axvline(x=left, color=color, linestyle='--', linewidth=1.6, alpha=0.95, zorder=6)
+                ax.axvline(x=right, color=color, linestyle='--', linewidth=1.6, alpha=0.95, zorder=6)
                 ax.plot([left, right], [float(np.interp(left, xs, arr)), float(np.interp(right, xs, arr))],
-                        linestyle='None', marker='o', markersize=6 if measurement['id'] == area_state['selected_id'] else 4,
+                        linestyle='None', marker='o', markersize=6,
                         markerfacecolor=color, markeredgecolor='white', markeredgewidth=0.8, zorder=7)
                 if area_tree.exists(measurement['id']):
                     area_tree.item(measurement['id'], values=(
@@ -787,7 +833,7 @@ class DensitometryMixin:
                         measurement['range_str'],
                         measurement['area_str'],
                         measurement['pct_str'],
-                    ), tags=('selected_area_row',) if measurement['id'] == area_state['selected_id'] else ('area_row',))
+                    ), tags=('selected_area_row',))
 
         def update_scrollbar():
             cur_xmin, cur_xmax = ax.get_xlim()

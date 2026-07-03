@@ -248,8 +248,8 @@ class ImageExportMixin:
             memo_pad_default_x = max(20, int(round(20 * export_scale)))
             memo_pad_default_y = max(15, int(round(15 * export_scale)))
 
-            # 操作画面と同じ基準: UIでのマーカーフォント基準サイズ(12)に対する比率で算出
-            lane_label_font_size_px = max(6, int(font_size * (self.lane_label_font_size / 12.0)))
+            # 操作画面と同じ基準: UIと同じ fs * export_scale で換算する
+            lane_label_font_size_px = max(6, int(self.lane_label_font_size * export_scale))
 
             font = get_japanese_font(size=font_size)
             lane_label_font = get_japanese_font(size=lane_label_font_size_px)
@@ -656,7 +656,7 @@ class ImageExportMixin:
                                    if hasattr(self, '_lane_label_display_text')
                                    else (T('marker_node') if lbl['type'] == 'marker' else lbl['name']))
                     fs = int(lbl.get('font_size', self.lane_label_font_size))
-                    lane_font_local = get_japanese_font(size=max(6, int(font_size * (fs / 12.0))))
+                    lane_font_local = get_japanese_font(size=max(6, int(fs * export_scale)))
                     draw_centered_multiline(draw, (lx, lane_label_y), lbl_display, lbl_color, lane_font_local)
 
             # 実験メモを描画
