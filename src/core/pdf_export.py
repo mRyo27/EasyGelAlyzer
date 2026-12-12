@@ -474,7 +474,7 @@ class PDFExportMixin:
                 y_vals = result.get('profile', []) if profile_type == 'raw' else result.get('corrected', [])
                 xs = self._normalized_profile_x(len(y_vals)) if hasattr(self, '_normalized_profile_x') else [
                     j / max(len(y_vals) - 1, 1) for j in range(len(y_vals))]
-                roi_name = get_translated_roi_name(roi.get('name', ''))
+                roi_name = self._translated_roi_name(roi.get('name', ''))
                 roi_color = self._get_densitometry_color(roi)
                 ax.plot(xs, y_vals, label=roi_name, color=roi_color)
         ax.set_title(T("lane_profile_title"))

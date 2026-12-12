@@ -1,0 +1,23 @@
+v4.24.1 -> v5.0.0
+
+主な更新：
+・マーカーと試料に対応したバンド自動検出を追加。レーン選択、候補確認、一括承認／却下が可能になりました。
+・デンシトメトリー機能を追加。ROI内の輝度プロファイル、背景補正、積分輝度、相対値を確認できます。
+・複数レーンのプロファイル比較と、レーンを並べて比較する表示を追加しました。
+・PDF出力、Excelのデンシトメトリーシート、プロファイル図の出力に対応しました。
+・画面をAppleのデザインシステムに着想を得た配色とレイアウトに刷新しました。
+・大きな画像の読み込み・表示とドラッグ操作を最適化し、無効なマーカーサイズの検出を強化しました。
+
+不具合修正：
+・デンシトメトリーを含むPDF出力で、ROI名の変換処理が失敗する問題を修正しました。
+
+Major updates:
+・Added unified automatic band detection for markers and samples, including candidate review and batch approval/rejection.
+・Added densitometry with ROI profiles, background correction, integrated density, and relative values.
+・Added multi-lane profile comparison and a side-by-side lane comparison view.
+・Added PDF export, densitometry sheets in Excel, and profile-graph export.
+・Refreshed the interface with an Apple-inspired visual design.
+・Improved image-loading, display, and drag performance; strengthened validation of invalid marker sizes.
+
+Bug fixes:
+・Fixed ROI name translation failing during PDF export when densitometry profiles are included.
