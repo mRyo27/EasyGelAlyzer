@@ -9,6 +9,7 @@ from core.excel_export import ExcelExportMixin
 from core.image_export import ImageExportMixin
 from core.pdf_export import PDFExportMixin
 from core.densitometry import DensitometryMixin
+from ui.apple_theme import apply_apple_theme
 
 
 class EasyGelAlyzerApp(
@@ -25,6 +26,7 @@ class EasyGelAlyzerApp(
 ):
     def __init__(self, root):
         self.root = root
+        apply_apple_theme(self.root)
         # メインウィンドウを画面中央に配置
         self.root.update_idletasks()
         win_w = 1280
@@ -142,10 +144,6 @@ class EasyGelAlyzerApp(
         self._trackpad_pan_y = 0
 
         self.show_mode_selection_dialog()
-
-        # --- バージョン表示ラベル（ステータスバー） ---
-        version_label = ttk.Label(self.root, text=f"EasyGelAlyzer v{VERSION}", anchor="e")
-        version_label.pack(fill=tk.X, side=tk.BOTTOM)
 
         self.create_widgets()
 

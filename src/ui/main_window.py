@@ -1,11 +1,50 @@
 from common import *
 from PIL import ImageTk
+from ui.apple_theme import BLUE, DARK_TILE, INK, PARCHMENT
 
 
 class MainWindowMixin:
     def create_widgets(self):
         self.menubar = tk.Menu(self.root)
         self.root.config(menu=self.menubar)
+
+        masthead = tk.Frame(self.root, bg="#000000", height=44)
+        masthead.pack(fill=tk.X, side=tk.TOP)
+        masthead.pack_propagate(False)
+        tk.Label(
+            masthead,
+            text="EasyGelAlyzer",
+            bg="#000000",
+            fg="#ffffff",
+            font=(UI_FONT_FAMILY, 11, "bold"),
+            anchor="w",
+        ).pack(side=tk.LEFT, padx=24)
+        tk.Label(
+            masthead,
+            text=f"v{VERSION}",
+            bg="#000000",
+            fg="#cccccc",
+            font=(UI_FONT_FAMILY, 9),
+            anchor="e",
+        ).pack(side=tk.RIGHT, padx=24)
+
+        subnav = tk.Frame(self.root, bg=PARCHMENT, height=52)
+        subnav.pack(fill=tk.X, side=tk.TOP)
+        subnav.pack_propagate(False)
+        tk.Label(
+            subnav,
+            text=T("title_protein") if self.mode == "protein" else T("title_dna"),
+            bg=PARCHMENT,
+            fg=INK,
+            font=(UI_FONT_FAMILY, 14, "bold"),
+            anchor="w",
+        ).pack(side=tk.LEFT, padx=24)
+        ttk.Button(
+            subnav,
+            text=T("tb_load"),
+            command=self.load_image,
+            style="Accent.TButton",
+        ).pack(side=tk.RIGHT, padx=24, pady=5)
 
         self._file_menu = tk.Menu(self.menubar, tearoff=0)
         self.menubar.add_cascade(label='File', menu=self._file_menu)
@@ -126,7 +165,7 @@ class MainWindowMixin:
         # 中央パネル
         self.center_frame = ttk.Frame(self.main_pane)
         self.main_pane.add(self.center_frame, weight=2)
-        self.canvas = tk.Canvas(self.center_frame, bg="#1E1E1E", highlightthickness=0)
+        self.canvas = tk.Canvas(self.center_frame, bg=DARK_TILE, highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         # Drag & drop support will be initialized after the window is fully realized
         self._dnd_available = False
@@ -269,15 +308,15 @@ class MainWindowMixin:
         for _col in range(6, 8):
             self._analysis_frame.columnconfigure(_col, weight=0)
         self.btn_start_line = tk.Button(self._analysis_frame, text=T('btn_start_line'),
-                        fg="#007AFF", font=(UI_FONT_FAMILY, 10, "bold"),
+                        fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                         command=self.set_start_line)
         self.btn_start_line.grid(row=0, column=0, columnspan=2, padx=2, pady=1, sticky="ew")
         self.btn_end_line = tk.Button(self._analysis_frame, text=T('btn_end_line'),
-                          fg="#FF3B30", font=(UI_FONT_FAMILY, 10, "bold"),
+                          fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                           command=self.set_end_line)
         self.btn_end_line.grid(row=0, column=2, columnspan=2, padx=2, pady=1, sticky="ew")
         self.btn_add_marker = tk.Button(self._analysis_frame, text=T('btn_add_marker'),
-                        fg="#B044FF", font=(UI_FONT_FAMILY, 10, "bold"),
+                        fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                         command=self.start_marker_measurement)
         self.btn_add_marker.grid(row=0, column=4, columnspan=2, padx=2, pady=1, sticky="ew")
 
@@ -303,15 +342,15 @@ class MainWindowMixin:
         self._update_preset_controls_state()
 
         self.btn_add_sample = tk.Button(self._analysis_frame, text=T('btn_add_sample'),
-                        fg="#34C759", font=(UI_FONT_FAMILY, 10, "bold"),
+                        fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                         command=self.start_sample_measurement)
         self.btn_add_sample.grid(row=1, column=0, columnspan=2, padx=2, pady=1, sticky="ew")
         self.btn_densitometry = tk.Button(self._analysis_frame, text=T("btn_densitometry"),
-                          fg="#00C7BE", font=(UI_FONT_FAMILY, 10, "bold"),
+                          fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                           command=self.start_densitometry_roi_mode)
         self.btn_densitometry.grid(row=1, column=2, columnspan=2, padx=2, pady=1, sticky="ew")
         self.btn_add_lane = tk.Button(self._analysis_frame, text=T('btn_add_lane'),
-                          fg="#FF9500", font=(UI_FONT_FAMILY, 10, "bold"),
+                          fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                           command=self.add_lane_label)
         self.btn_add_lane.grid(row=1, column=4, columnspan=2, padx=2, pady=1, sticky="ew")
         self.btn_lane_compare = ttk.Button(self._analysis_frame, text=T("btn_lane_compare"),
@@ -322,11 +361,11 @@ class MainWindowMixin:
         self.btn_end_mode.grid(row=1, column=8, columnspan=2, padx=2, pady=1)
 
         self.btn_auto_marker = tk.Button(self._analysis_frame, text=T('btn_auto_marker'),
-                          fg="#8E44AD", font=(UI_FONT_FAMILY, 10, "bold"),
+                          fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                           command=self.start_auto_detect_marker)
         self.btn_auto_marker.grid(row=2, column=0, columnspan=3, padx=2, pady=1, sticky="ew")
         self.btn_auto_sample = tk.Button(self._analysis_frame, text=T('btn_auto_sample'),
-                          fg="#27AE60", font=(UI_FONT_FAMILY, 10, "bold"),
+                          fg=BLUE, font=(UI_FONT_FAMILY, 10, "bold"),
                           command=self.start_auto_detect_sample)
         self.btn_auto_sample.grid(row=2, column=3, columnspan=3, padx=2, pady=1, sticky="ew")
 
@@ -356,7 +395,7 @@ class MainWindowMixin:
         self.lbl_status.pack(side=tk.LEFT, padx=10, fill=tk.X, expand=True)
 
         # ツールバー配置後、余った上部領域いっぱいにメインペインを配置
-        self.main_pane.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
+        self.main_pane.pack(fill=tk.BOTH, expand=True, padx=16, pady=12)
 
         self.root.bind("<Configure>", self._on_main_layout_configure, add="+")
 
