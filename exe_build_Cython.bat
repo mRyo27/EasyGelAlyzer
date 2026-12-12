@@ -28,20 +28,35 @@ for /f "tokens=1-3 delims=." %%a in ("%CURRENT%") do (
 
 echo Building EasyGelAlyzer v%CURRENT%
 
-rem ---- Check required tools ----
+rem ---- Find a usable Python interpreter ----
+set "PYTHON_CMD="
 where python >nul 2>nul
-if %ERRORLEVEL% neq 0 (
-    echo Error: python not found in PATH.
+if not errorlevel 1 (
+    python --version >nul 2>&1
+    if not errorlevel 1 set "PYTHON_CMD=python"
+)
+
+if not defined PYTHON_CMD (
+    where py >nul 2>nul
+    if not errorlevel 1 (
+        py -3 --version >nul 2>&1
+        if not errorlevel 1 set "PYTHON_CMD=py -3"
+    )
+)
+
+if not defined PYTHON_CMD (
+    echo Error: No usable Python interpreter was found.
+    echo Install Python 3 or add Python / the py launcher to PATH.
     pause
     exit /b 1
 )
+echo Using Python: %PYTHON_CMD%
 
-python -c "import Cython" >nul 2>nul
-if %ERRORLEVEL% neq 0 (
+%PYTHON_CMD% -c "import Cython" >nul 2>nul
+if errorlevel 1 (
     echo Cython not found. Installing...
-    python -m pip install cython
-    python -c "import Cython" >nul 2>nul
-    if %ERRORLEVEL% neq 0 (
+    %PYTHON_CMD% -m pip install cython
+    if errorlevel 1 (
         echo Error: Failed to install Cython.
         pause
         exit /b 1
@@ -51,12 +66,18 @@ if %ERRORLEVEL% neq 0 (
     echo Cython already installed. Skipping.
 )
 
-python -c "import PyInstaller" >nul 2>nul
-if %ERRORLEVEL% neq 0 (
+%PYTHON_CMD% -c "import Cython" >nul 2>nul
+if errorlevel 1 (
+    echo Error: Cython is still unavailable after installation.
+    pause
+    exit /b 1
+)
+
+%PYTHON_CMD% -c "import PyInstaller" >nul 2>nul
+if errorlevel 1 (
     echo PyInstaller not found. Installing...
-    python -m pip install pyinstaller
-    python -c "import PyInstaller" >nul 2>nul
-    if %ERRORLEVEL% neq 0 (
+    %PYTHON_CMD% -m pip install pyinstaller
+    if errorlevel 1 (
         echo Error: Failed to install PyInstaller.
         pause
         exit /b 1
@@ -66,15 +87,28 @@ if %ERRORLEVEL% neq 0 (
     echo PyInstaller already installed. Skipping.
 )
 
+%PYTHON_CMD% -c "import PyInstaller" >nul 2>nul
+if errorlevel 1 (
+    echo Error: PyInstaller is still unavailable after installation.
+    pause
+    exit /b 1
+)
+
 rem ---- Run git commands if git is available ----
 where git >nul 2>nul
 if %ERRORLEVEL% equ 0 (
     git add .
     git commit -m "Build v%CURRENT%"
-    git tag v%CURRENT% >nul 2>nul
-    if %ERRORLEVEL% neq 0 (
+    git rev-parse --verify "refs/tags/v%CURRENT%" >nul 2>nul
+    if not errorlevel 1 (
         echo Tag v%CURRENT% already exists. Skipping tag.
     ) else (
+        git tag v%CURRENT%
+        if errorlevel 1 (
+            echo Error: Failed to create tag v%CURRENT%.
+            pause
+            exit /b 1
+        )
         echo Tagged v%CURRENT%.
     )
 ) else (
@@ -96,7 +130,7 @@ where cl >nul 2>nul
 if %ERRORLEVEL% neq 0 (
     echo cl.exe not found in PATH. Searching for vcvars64.bat...
 
-    python -c "import os,glob; tmp=os.environ['VCVARS_TMP']; pats=[os.path.join(l,'Microsoft Visual Studio',v,e,r'VC\Auxiliary\Build\vcvars64.bat') for l in [r'C:\Program Files',r'C:\Program Files (x86)'] for v in ['2022','2019','2017','18','17','16','15'] for e in ['Community','Professional','Enterprise','BuildTools']]; globs=glob.glob(os.path.join(r'C:\Program Files\Microsoft Visual Studio',r'*\*\VC\Auxiliary\Build\vcvars64.bat'))+glob.glob(os.path.join(r'C:\Program Files (x86)\Microsoft Visual Studio',r'*\*\VC\Auxiliary\Build\vcvars64.bat')); found=next((p for p in pats+globs if os.path.exists(p)),''); open(tmp,'w').write(found)"
+    %PYTHON_CMD% -c "import os,glob; tmp=os.environ['VCVARS_TMP']; pats=[os.path.join(l,'Microsoft Visual Studio',v,e,r'VC\Auxiliary\Build\vcvars64.bat') for l in [r'C:\Program Files',r'C:\Program Files (x86)'] for v in ['2022','2019','2017','18','17','16','15'] for e in ['Community','Professional','Enterprise','BuildTools']]; globs=glob.glob(os.path.join(r'C:\Program Files\Microsoft Visual Studio',r'*\*\VC\Auxiliary\Build\vcvars64.bat'))+glob.glob(os.path.join(r'C:\Program Files (x86)\Microsoft Visual Studio',r'*\*\VC\Auxiliary\Build\vcvars64.bat')); found=next((p for p in pats+globs if os.path.exists(p)),''); open(tmp,'w').write(found)"
 
     set /p VCVARS=<"%VCVARS_TMP%"
     del "%VCVARS_TMP%" >nul 2>nul
@@ -152,7 +186,7 @@ echo ^)
 ) > "%SETUP_PY%"
 
 pushd "%~dp0src"
-python "%SETUP_PY%"
+%PYTHON_CMD% "%SETUP_PY%"
 set CYTHON_RESULT=%ERRORLEVEL%
 popd
 
@@ -204,7 +238,7 @@ rem     --paths points to src/ so that both .py and .pyd are discoverable.
 rem     --hidden-import entries cover any module that Cython may have renamed
 rem     internally (Cython keeps the same module name, so the same list works).
 
-python -m PyInstaller ^
+%PYTHON_CMD% -m PyInstaller ^
     --onefile --windowed ^
     --name EasyGelAlyzer ^
     %ICON_OPT% ^
