@@ -103,15 +103,17 @@ class MainWindowMixin:
         layer_scroll_x = ttk.Scrollbar(layer_tree_frame, orient=tk.HORIZONTAL, command=self.layer_tree.xview)
         self.layer_tree.configure(yscrollcommand=layer_scroll_y.set, xscrollcommand=layer_scroll_x.set)
         self.layer_tree.heading("#0", text=T('layer_name'))
-        self.layer_tree.heading("Vis", text="👁", command=self._toggle_all_visibility)
-        self.layer_tree.heading("Exp", text="📷", command=self._toggle_all_export_visibility)
+        self.layer_tree.heading("Vis", text="👁", anchor="center",
+                                command=self._toggle_all_visibility)
+        self.layer_tree.heading("Exp", text="📷", anchor="center",
+                                command=self._toggle_all_export_visibility)
         self.layer_tree.heading("Rf", text=T('layer_rf'))
         self.layer_tree.heading("Size", text=T('layer_size'))
-        self.layer_tree.column("#0", width=110)
-        self.layer_tree.column("Vis", width=28, anchor="center", stretch=False)
-        self.layer_tree.column("Exp", width=28, anchor="center", stretch=False)
-        self.layer_tree.column("Rf", width=50, anchor="center")
-        self.layer_tree.column("Size", width=80, anchor="center")
+        self.layer_tree.column("#0", width=85, minwidth=70)
+        self.layer_tree.column("Vis", width=36, minwidth=36, anchor="center", stretch=False)
+        self.layer_tree.column("Exp", width=36, minwidth=36, anchor="center", stretch=False)
+        self.layer_tree.column("Rf", width=40, minwidth=40, anchor="center")
+        self.layer_tree.column("Size", width=60, minwidth=50, anchor="center")
         self.layer_tree.grid(row=0, column=0, sticky="nsew")
         layer_scroll_y.grid(row=0, column=1, sticky="ns")
         layer_scroll_x.grid(row=1, column=0, sticky="ew")
@@ -581,12 +583,17 @@ class MainWindowMixin:
         if region == "cell" and row:
             if col == "#1":
                 # Vis カラム（👁 / 🚫）クリックで表示トグル
-                if row not in (self.marker_node, self.sample_node, self.label_node, self.dens_node, self.line_node):
+                group_nodes = (self.label_node, self.dens_node)
+                if (row not in (self.marker_node, self.sample_node, self.label_node,
+                                self.dens_node, self.line_node)
+                        or row in group_nodes):
                     saved_sel = getattr(self, '_pre_click_selection', set())
                     self._toggle_item_visibility(row, saved_sel)
             elif col == "#2":
                 # Exp カラム（☑ / ☐）クリックで出力時の表示トグル
-                if row not in (self.marker_node, self.sample_node, self.label_node, self.dens_node, self.line_node):
+                if (row not in (self.marker_node, self.sample_node, self.label_node,
+                                self.dens_node, self.line_node)
+                        or row == self.label_node):
                     if hasattr(self, '_is_densitometry_roi_id') and self._is_densitometry_roi_id(row):
                         return
                     saved_sel = getattr(self, '_pre_click_selection', set())
@@ -619,6 +626,8 @@ class MainWindowMixin:
             except Exception:
                 LOGGER.exception("Unexpected error")
             self._current_label_selections = []
+            if self.original_image is not None:
+                self.redraw_canvas()
             return
 
         selected_lbl_ids = []
@@ -650,6 +659,8 @@ class MainWindowMixin:
             except Exception:
                 LOGGER.exception("Unexpected error")
             self._current_label_selections = []
+        if self.original_image is not None:
+            self.redraw_canvas()
 
     def _on_escape(self, event):
         self.layer_tree.selection_remove(self.layer_tree.selection())
@@ -659,6 +670,8 @@ class MainWindowMixin:
         widget = event.widget
         # layer_tree 自体のクリックは何もしない
         if widget is self.layer_tree:
+            return
+        if widget is self.canvas and self.active_mode == 'drag_lane_label':
             return
         # 左パネル内のウィジェット（削除・↑↓・マーカー表示切替ボタン等）は
         # 選択を維持したまま操作できるようにする

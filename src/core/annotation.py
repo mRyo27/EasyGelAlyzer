@@ -192,6 +192,19 @@ class AnnotationMixin:
 
         # --- ドラッグ判定（優先度順）---
 
+        lane_label = self._find_lane_label_hit(cx, cy)
+        if lane_label is not None:
+            self.layer_tree.selection_set(lane_label['id'])
+            self.active_mode = 'drag_lane_label'
+            self.drag_target = lane_label['id']
+            self._lane_label_drag_dx = ix - float(lane_label['x'])
+            label_top_y = (
+                float(self.start_line_y) + lane_label.get('drag_offset_y', -30)
+                if self.start_line_y is not None else 40.0
+            )
+            self._lane_label_drag_dy = iy - label_top_y
+            return
+
         # 試料（クリック点(x,y)の近傍判定でドラッグ可能）
         sample_hit = self._find_sample_hit(cx, cy)
         if sample_hit is not None:
@@ -225,27 +238,6 @@ class AnnotationMixin:
                 self.active_mode = 'drag_end'
                 self.push_undo_state()
                 return
-
-        # 泳動ラインラベル
-        if self.start_line_y is not None:
-            _, base_cy = self.image_to_canvas_coords(0, self.start_line_y)
-            for lbl in self.lane_labels:
-                c_lx, _ = self.image_to_canvas_coords(lbl['x'], 0)
-                _, label_cy = self.image_to_canvas_coords(
-                    0, self.start_line_y + lbl.get('drag_offset_y', -30))
-                # anchor="n" のためテキスト上端が label_cy になる。
-                # クリック判定の中心をテキストの視覚的な中心（上端 + フォント高さ/2）に合わせる
-                fs_scaled = max(6, int(lbl.get('font_size', self.lane_label_font_size) * self.zoom_scale))
-                line_count = len(self._lane_label_display_text(lbl).splitlines())
-                label_h = fs_scaled * line_count
-                label_center_cy = label_cy + label_h / 2
-                if abs(cx - c_lx) <= 40 and abs(cy - label_center_cy) <= max(fs_scaled, label_h / 2):
-                    self.active_mode = 'drag_lane_label'
-                    self.drag_target = lbl['id']
-                    self._lane_label_drag_dx = ix - float(lbl['x'])
-                    current_label_y = float(self.start_line_y + lbl.get('drag_offset_y', -30))
-                    self._lane_label_drag_dy = iy - current_label_y
-                    return
 
     def on_left_drag(self, event):
         if self.original_image is None:
@@ -1071,7 +1063,30 @@ class AnnotationMixin:
                                    values=("👁" if ed_vis else "🚫",
                                            "☑" if ed_exp else "☐",
                                            "1.00", ""))
+        self._update_layer_parent_visibility()
         self._update_rotation_control_state()
+
+    def _update_layer_parent_visibility(self):
+        label_ids = [label['id'] for label in self.lane_labels]
+        if label_ids:
+            label_visible = all(self.item_visibility.get(iid, True) for iid in label_ids)
+            label_export_visible = all(
+                self.item_export_visibility.get(iid, True) for iid in label_ids)
+            self.layer_tree.item(
+                self.label_node,
+                values=("👁" if label_visible else "🚫",
+                        "☑" if label_export_visible else "☐",
+                        "", ""))
+        else:
+            self.layer_tree.item(self.label_node, values=("", "", "", ""))
+        dens_ids = [roi['id'] for roi in getattr(self, 'densitometry_rois', [])]
+        if dens_ids:
+            dens_visible = all(self.item_visibility.get(iid, True) for iid in dens_ids)
+            self.layer_tree.item(
+                self.dens_node,
+                values=("👁" if dens_visible else "🚫", "", "", ""))
+        elif hasattr(self, 'dens_node'):
+            self.layer_tree.item(self.dens_node, values=("", "", "", ""))
 
     def delete_selected_layer(self):
         selected = self.layer_tree.selection()
@@ -1266,6 +1281,14 @@ class AnnotationMixin:
             ids.append(self.end_line_id)
         return ids
 
+    def _get_layer_group_item_ids(self, item_id, for_export=False):
+        if item_id == self.label_node:
+            return [label['id'] for label in self.lane_labels]
+        if (not for_export and hasattr(self, 'dens_node')
+                and item_id == self.dens_node):
+            return [roi['id'] for roi in getattr(self, 'densitometry_rois', [])]
+        return []
+
     def _toggle_all_visibility(self):
         """👁 ヘッダークリック: 全レイヤーの表示/非表示を一括トグル
         いずれか1つでも表示中なら全非表示、全非表示なら全表示。
@@ -1312,6 +1335,9 @@ class AnnotationMixin:
         if self._is_sample_group_node(item_id):
             group_child_ids = self._get_sample_ids_in_group_node(item_id)
             selected.update(group_child_ids)
+        else:
+            group_child_ids = self._get_layer_group_item_ids(item_id)
+            selected.update(group_child_ids)
         # クリックしたアイテムの現在状態を基準に new_state を決定
         target_ids = [iid for iid in selected if not self._is_layer_parent_node(iid)]
         if not target_ids:
@@ -1344,6 +1370,9 @@ class AnnotationMixin:
         group_child_ids = []
         if self._is_sample_group_node(item_id):
             group_child_ids = self._get_sample_ids_in_group_node(item_id)
+            selected.update(group_child_ids)
+        else:
+            group_child_ids = self._get_layer_group_item_ids(item_id, for_export=True)
             selected.update(group_child_ids)
         target_ids = [iid for iid in selected
                       if not self._is_layer_parent_node(iid)
@@ -1486,13 +1515,37 @@ class AnnotationMixin:
             display_name = self._lane_label_display_text(lbl)
 
             tag = f"lane_label_{lbl['id']}"
-            self.canvas.create_text(
+            item = self.canvas.create_text(
                 cx, label_cy, text=display_name,
                 fill=color, anchor="n",
                 font=(UI_FONT_FAMILY, fs_scaled, "bold"),
                 justify=tk.CENTER,
                 tags=(tag,)
             )
+            if lbl['id'] in getattr(self, '_current_label_selections', []):
+                bbox = self.canvas.bbox(item)
+                if bbox:
+                    left, top, right, bottom = bbox
+                    selection = self.canvas.create_rectangle(
+                        left - 4, top - 3, right + 4, bottom + 3,
+                        outline="#007AFF", width=2,
+                        tags=("lane_label_selection",)
+                    )
+                    self.canvas.tag_lower(selection, item)
+
+    def _find_lane_label_hit(self, cx, cy):
+        for lbl in reversed(self.lane_labels):
+            if not self.item_visibility.get(lbl['id'], True):
+                continue
+            items = self.canvas.find_withtag(f"lane_label_{lbl['id']}")
+            if not items:
+                continue
+            bbox = self.canvas.bbox(items[0])
+            if bbox:
+                left, top, right, bottom = bbox
+                if left - 4 <= cx <= right + 4 and top - 3 <= cy <= bottom + 3:
+                    return lbl
+        return None
 
     def _lane_label_display_text(self, lbl):
         if lbl.get('type') == 'marker':

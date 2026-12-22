@@ -116,7 +116,7 @@ To clone the repository and build the executable yourself:
 5. **Set Reference Lines** — Click *Set Start Line* and click the top edge of the gel (Rf = 0), then click *Set End Line* and click the dye front or bottom of migration (Rf = 1).
 6. **Add Markers** — Click *Add MW Marker*, click each marker band, and enter its known size (supports manual entry or preset lists. Press Esc to finish).
 7. **Verify Standard Curve** — Check the R² value in the calibration panel (R² ≥ 0.95 is recommended). You can also overwrite regression coefficients manually.
-8. **Add Samples** — Click *Add Sample*, then click each sample band; sizes are estimated automatically. Drag lane labels if needed (they snap to the center and show alignment lines).
+8. **Add Samples** — Click *Add Sample*, then click each sample band; sizes are estimated automatically. Drag lane labels if needed (they snap to the center and show alignment lines). Click a label on the image to show its selection box, then adjust its font size with the slider in the left panel.
 9. **Export** — Export results using *Export → Excel* or *CSV*, or copy them using the copy-to-clipboard button. Generate final figures using *Export → Annotated Image*.
 10. **Save** — Save all data using *File → Save Project* (`.gelproj`). If you are working on an existing project, you will be prompted to overwrite-save when exiting.
 
